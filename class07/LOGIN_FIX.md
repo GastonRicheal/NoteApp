@@ -53,3 +53,8 @@ docker compose exec -T -e NOTESAPP_TEST_DB=1 web python -m unittest discover -s 
 ```
 
 Tests create and remove their own schemas and do not use real grades. The evidence contains no keys, tokens, or response data.
+
+**Later change (Class 12).** The JWT signing key was moved from the mounted `JWT_SECRET_FILE` to
+`JWT_SECRET` in the Git-ignored `.env`, together with the new database password and Flask session
+key. This page records the Class 7 state; the current source of truth is
+[Class 12](../class12/SECRETS_LEAST_PRIVILEGE.md) and the repository README.

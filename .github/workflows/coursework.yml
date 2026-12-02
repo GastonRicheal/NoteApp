@@ -15,14 +15,14 @@ jobs:
     steps:
       - name: Check out the submission
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-      - name: Generate ephemeral test keys
+      - name: Provision ephemeral runtime secrets and keys
         run: |
+          python3 scripts/provision_env.py
           python3 scripts/generate_comment_key.py
           python3 scripts/generate_export_hmac_key.py
-          python3 scripts/generate_jwt_key.py
       - name: Build and start the course app
         run: docker compose up -d --build --wait --wait-timeout 90
-      - name: Verify health and replay the Class 6, 8, 9, 10 and 11 attacks
+      - name: Verify health, Class 12 acceptance and the Class 6, 8, 9, 10 and 11 attacks
         run: |
           curl --fail --retry 10 --retry-connrefused --retry-delay 1 http://localhost:8080/healthz
           # These replay the two Class 6 forgeries, the Class 8 cross-account
@@ -35,6 +35,9 @@ jobs:
           python3 class09/replay/injection.py --base http://localhost:8080 --expect fixed
           python3 class10/replay/xss.py --base http://localhost:8080 --expect fixed
           python3 class11/replay/csrf.py --base http://localhost:8080 --expect fixed
+          # Class 12: alice, the teacher and the admin still do their three jobs
+          # in the non-root container whose secrets come from .env.
+          python3 class12/verify_app.py --base http://localhost:8080
       - name: Run coursework regression tests
         run: |
           docker compose exec -T -e NOTESAPP_TEST_DB=1 web python -m unittest discover -s tests -v

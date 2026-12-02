@@ -1,0 +1,21 @@
+$ git grep -n -e notesapp_pg_pw_2024 -e s3cr3t -e dev-session-key -- docker-compose.yml web/ scripts/ .env.example
+(no output: the live configuration contains none of the three values)
+
+$ git grep -n notesapp_pg_pw_2024   # whole tree, for scope
+class06/replay/docker-compose.prefix.yml:18:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+class06/replay/docker-compose.prefix.yml:34:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+
+$ git status --short   # .env is absent: ignored by .gitignore
+ M .github/workflows/coursework.yml
+ M .gitignore
+ M README.md
+ M class07/LOGIN_FIX.md
+ M docker-compose.yml
+ M scripts/verify_comments.py
+ M web/Dockerfile
+ M web/app.py
+?? .env.example
+?? class12/
+?? class13/
+?? scripts/provision_env.py
+?? scripts/rotate_db_password.py

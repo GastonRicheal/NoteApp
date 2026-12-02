@@ -13,7 +13,6 @@ import base64
 import re
 import secrets
 import subprocess
-from pathlib import Path
 
 import psycopg2
 import psycopg2.extras
@@ -29,22 +28,22 @@ from flask import (
 )
 
 # --- Configuration ------------------------------------------------------------
-# All configuration comes from the environment (set in docker-compose.yml).
+# Class 12: the secrets come from the environment (Docker Compose reads .env)
+# and nowhere else. There is deliberately no fallback value in this file.
 DB_HOST = os.environ.get("DB_HOST", "db")
 DB_NAME = os.environ.get("DB_NAME", "notesapp")
 DB_USER = os.environ.get("DB_USER", "notesapp")
-DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "notesapp_pg_pw_2024")
+DB_PASSWORD = os.environ["POSTGRES_PASSWORD"]
 
 
 def load_jwt_key():
-    """Load a provisioned 256-bit key; never start with a default secret."""
+    """Load the provisioned 256-bit key; never start with a default secret."""
     try:
-        encoded = os.environ.get("JWT_SECRET")
-        if encoded is None:
-            encoded = Path(os.environ["JWT_SECRET_FILE"]).read_text(encoding="ascii").strip()
-        key = base64.b64decode(encoded, validate=True)
-    except (KeyError, OSError, ValueError):
-        raise RuntimeError("Provision JWT_SECRET or JWT_SECRET_FILE before starting NotesApp.") from None
+        key = base64.b64decode(os.environ["JWT_SECRET"], validate=True)
+    except (KeyError, ValueError):
+        raise RuntimeError(
+            "Provision JWT_SECRET as 32 random bytes encoded in Base64."
+        ) from None
     if len(key) != 32:
         raise RuntimeError("The JWT signing key must be 32 random bytes encoded as Base64.")
     return key
@@ -56,9 +55,8 @@ export_hmac = load_export_hmac()
 
 app = Flask(__name__)
 ph = PasswordHasher()
-# Flask cookies can also authenticate API calls. Use a distinct signing key
-# derived from the provisioned secret rather than a public cookie key.
-app.secret_key = hmac.digest(JWT_KEY, b"NotesApp Flask session key v1", "sha256")
+# A separate random secret signs the browser session cookie.
+app.secret_key = os.environ["SECRET_KEY"]
 
 # Defence in depth: the browser keeps the session cookie off most cross-site POSTs.
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -207,12 +205,35 @@ def index():
     return redirect(url_for("login"))
 
 
+# --- Login attempt counter (flaw #5) ------------------------------------------
+# Class 13: a wrong password must cost time. Count the recent wrong tries per
+# account and per source address, and answer 429 once either limit is reached.
+MAX_TRIES = 5        # wrong tries allowed for one account...
+MAX_TRIES_IP = 20    # wrong tries allowed for one address (many people share one)
+WINDOW = 60          # ...in this many seconds
+_tries = {}          # key -> the times of the recent wrong tries
+
+
+def recent_tries(key):
+    """The wrong tries for this key in the last WINDOW seconds."""
+    now = time.time()
+    _tries[key] = [t for t in _tries.get(key, []) if now - t < WINDOW]
+    return _tries[key]
+
+
 @app.route("/login", methods=["GET", "POST"])
 def login():
     error = None
     if request.method == "POST":
         username = request.form.get("username", "")
         password = request.form.get("password", "")
+        user_key = "user:" + username
+        ip_key = "ip:" + (request.remote_addr or "unknown")
+        if (len(recent_tries(user_key)) >= MAX_TRIES
+                or len(recent_tries(ip_key)) >= MAX_TRIES_IP):
+            log(f"login blocked username={username!r}")
+            error = "Too many attempts. Wait one minute."
+            return render_template("login.html", error=error), 429
         # Flaw #8 fixed: the username is a bound parameter, never SQL grammar.
         # The password is checked below in Python (Argon2id aware), so a row
         # returned by the database is never on its own enough to authenticate.
@@ -257,6 +278,8 @@ def login():
             return redirect(url_for("index"))
         if not error:
             error = "Invalid credentials."
+        recent_tries(user_key).append(time.time())
+        recent_tries(ip_key).append(time.time())
         log(f"login failure username={username!r}")
     return render_template("login.html", error=error)
 

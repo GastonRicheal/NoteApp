@@ -23,6 +23,11 @@ This fork contains the following coursework:
   with a browser-verified trap and a replay harness.
 - **Class 11:** per-session CSRF tokens on every state-changing POST, closing the forged-request
   hole, with a replay harness and updated command-line clients.
+- **Class 12:** three new runtime secrets in a Git-ignored `.env`, the leaked database password
+  rotated, and a non-root container with no Docker socket, host checkout or plaintext password
+  files.
+- **Class 13:** per-account and per-address login attempt counters that answer `429`, closing the
+  password-guessing hole, with the two attacks and their measurements recorded.
 
 This is a deliberately vulnerable teaching application. Other planted course
 flaws remain; the added controls do not make it suitable for a real deployment.
@@ -40,6 +45,8 @@ flaws remain; the added controls do not make it suitable for a real deployment.
 - [Class 9 injection fix and replay evidence](class09/INJECTION_FIX.md)
 - [Class 10 stored XSS fix and browser evidence](class10/STORED_XSS_FIX.md)
 - [Class 11 CSRF fix and replay evidence](class11/CSRF_FIX.md)
+- [Class 12 secrets, permissions and container evidence](class12/SECRETS_LEAST_PRIVILEGE.md)
+- [Class 13 brute-force, spraying and rate-limit evidence](class13/RATE_LIMIT.md)
 - [Replay harness and reproduction steps](class06/replay/README.md)
 
 Project 1 is an explicitly dated 9 October 2026 analysis. Its code fingerprints
@@ -56,7 +63,7 @@ git clone https://github.com/GastonRicheal/NoteApp.git
 cd NoteApp
 python scripts/generate_comment_key.py
 python scripts/generate_export_hmac_key.py
-python scripts/generate_jwt_key.py
+python scripts/provision_env.py
 docker compose up -d --build --wait
 ```
 
@@ -65,10 +72,15 @@ Open <http://localhost:8080>. Check readiness with
 loads the course seed data and the web startup migration encrypts its comments
 before serving requests.
 
-The three keys those scripts generate are runtime secrets, not source. They live
-in `.secrets/`, which Git ignores, and Compose mounts them into the container as
-files. In a real deployment they belong in a secrets store — never in a
-committed file, and never in an image layer.
+The AES-256 comment key and the export HMAC key are runtime secrets, not source.
+They live in `.secrets/`, which Git ignores, and Compose mounts them into the
+container as read-only files. The database password, JWT signing key and Flask
+session key live in `.env`, which Git also ignores; `scripts/provision_env.py`
+creates all three without printing them and restricts the file to your account.
+In a real deployment these belong in a secrets store — never in a committed file,
+and never in an image layer. An existing database volume needs the password
+rotation step described in [the Class 12 lab](class12/SECRETS_LEAST_PRIVILEGE.md)
+before the new `.env` value is accepted.
 
 Course seed accounts:
 
@@ -88,9 +100,9 @@ docker compose exec -T web python migrate_comments.py --dry-run
 
 The submission has 52 unit/integration checks. Database integration tests use
 disposable `test_comment_crypto_*` schemas, not the application's public tables.
-CI generates temporary keys and verifies startup and all checks on a fresh seed
-database, then checks the HTTPS entrance and closure of the direct HTTP port.
-See [the workflow](.github/workflows/coursework.yml).
+CI generates temporary keys and `.env` secrets and verifies startup and all checks
+on a fresh seed database, then checks the HTTPS entrance and closure of the direct
+HTTP port. See [the workflow](.github/workflows/coursework.yml).
 
 For the HMAC demonstration, log in as the teacher, download a signed grades CSV,
 and upload it on **Verify a grades export**. The original passes. Change one
@@ -99,18 +111,18 @@ does not import grades or write to the database.
 
 ## Key and data handling
 
-The three generated keys have different purposes and live in Git-ignored
-`.secrets/` files. Compose mounts them as secrets. No existing key, database
-dump, exported grade data, private TLS key, packet capture or local cache is
-part of this submission. Preserve your own keys and database volume together;
-regenerating or replacing a key does not recover old encrypted data or validate
-exports signed with another key.
+The AES-256 comment key and the export HMAC key live in Git-ignored `.secrets/`
+files and Compose mounts them as read-only secrets. The database password, JWT
+signing key and Flask session key live in the Git-ignored `.env` (Class 12).
+No existing key, database dump, exported grade data, private TLS key, packet
+capture or local cache is part of this submission. Preserve your own keys, `.env`
+and database volume together; regenerating or replacing a key does not recover
+old encrypted data or validate exports signed with another key.
 
-Compose sets `JWT_SECRET_FILE` to the mounted signing key. Without Compose,
-provide `JWT_SECRET` as 32 random bytes encoded in Base64, or point
-`JWT_SECRET_FILE` to a file with that value. Use a secret manager in a real
-deployment. Existing browser sessions are invalidated by the switch from the
-course default; sign in again after rebuilding.
+`JWT_SECRET` must be 32 random bytes encoded in Base64; `SECRET_KEY` signs the
+browser session. Compose reads all three values from `.env` and fails to start
+when one is missing. Use a secret manager in a real deployment. Rebuilding with a
+new JWT or session key invalidates existing browser sessions; sign in again.
 
 Stop with `docker compose down`; the named database volume is retained. Never
 delete that volume when you need the existing coursework data.
@@ -187,3 +199,41 @@ The generated simulated dump stays local. The published findings retain the
 original measured results; rerunning on another machine need not give the same
 timings. Private keys, session cookies, raw captures, detailed local transcripts
 and review archives are excluded from the submission.
+
+## Class 12 lab: secrets and least privilege
+
+The three runtime secrets are generated into the Git-ignored `.env`; the class 3
+and class 4 keys stay in read-only `.secrets/` files because rotating them would
+destroy existing comments and exports. On a database volume that already exists,
+change the PostgreSQL role too:
+
+```sh
+python scripts/provision_env.py
+docker compose up -d db
+python scripts/rotate_db_password.py
+docker compose up -d --build --wait
+python class12/verify_app.py --base http://localhost:8080
+```
+
+The container now runs as `notesapp` with no Docker socket, no `/host` mount, no
+`config.env` and no plaintext user backup. The old database password from Git
+history is refused. Full findings and measurements:
+[Class 12](class12/SECRETS_LEAST_PRIVILEGE.md).
+
+## Class 13 lab: count the tries
+
+The login now keeps a 60-second counter per account (5 wrong tries) and per
+address (20), and answers `429` before checking a password. The lab's own
+`guess.py`, `spray.py` and `passwords.txt` stay outside the repository. Run them
+against your local app:
+
+```sh
+docker compose exec -T db psql -U notesapp -d notesapp -Atc \
+  "SELECT username FROM users ORDER BY username" > users.txt
+NOTESAPP_PORT=8080 python3 guess.py admin passwords.txt
+NOTESAPP_PORT=8080 python3 spray.py teach123 users.txt
+```
+
+Both attacks and the lockout price are measured in
+[Class 13](class13/RATE_LIMIT.md). The local stack used for the recorded evidence
+was on 8081; the default remains 8080.

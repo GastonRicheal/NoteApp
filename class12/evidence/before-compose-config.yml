@@ -1,0 +1,87 @@
+name: noteapp
+services:
+  db:
+    environment:
+      POSTGRES_DB: notesapp
+      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+      POSTGRES_USER: notesapp
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U notesapp -d notesapp
+      timeout: 3s
+      interval: 3s
+      retries: 20
+    image: postgres:15
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5432
+        published: "5432"
+        protocol: tcp
+    volumes:
+      - type: volume
+        source: pgdata
+        target: /var/lib/postgresql/data
+        volume: {}
+      - type: bind
+        source: D:\网络安全课程\NoteApp\db\init.sql
+        target: /docker-entrypoint-initdb.d/init.sql
+        read_only: true
+        bind: {}
+  web:
+    build:
+      context: D:\网络安全课程\NoteApp\web
+      dockerfile: Dockerfile
+    depends_on:
+      db:
+        condition: service_healthy
+        required: true
+    environment:
+      COMMENT_ENCRYPTION_KEY_FILE: /run/secrets/comment_encryption_key
+      DB_HOST: db
+      DB_NAME: notesapp
+      DB_USER: notesapp
+      EXPORT_HMAC_KEY_FILE: /run/secrets/export_hmac_key
+      JWT_SECRET_FILE: /run/secrets/jwt_signing_key
+      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+    networks:
+      default: null
+    ports:
+      - mode: ingress
+        target: 5000
+        published: "8080"
+        protocol: tcp
+    secrets:
+      - source: comment_encryption_key
+        target: /run/secrets/comment_encryption_key
+      - source: export_hmac_key
+        target: /run/secrets/export_hmac_key
+      - source: jwt_signing_key
+        target: /run/secrets/jwt_signing_key
+    volumes:
+      - type: bind
+        source: /var/run/docker.sock
+        target: /var/run/docker.sock
+        bind: {}
+      - type: bind
+        source: D:\网络安全课程\NoteApp
+        target: /host
+        bind: {}
+networks:
+  default:
+    name: noteapp_default
+volumes:
+  pgdata:
+    name: noteapp_pgdata
+secrets:
+  comment_encryption_key:
+    name: noteapp_comment_encryption_key
+    file: D:\网络安全课程\NoteApp\.secrets\comment_key.b64
+  export_hmac_key:
+    name: noteapp_export_hmac_key
+    file: D:\网络安全课程\NoteApp\.secrets\export_hmac_key.b64
+  jwt_signing_key:
+    name: noteapp_jwt_signing_key
+    file: D:\网络安全课程\NoteApp\.secrets\jwt_key.b64

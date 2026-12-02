@@ -1,0 +1,22 @@
+$ docker compose exec web id
+uid=10001(notesapp) gid=10001(notesapp) groups=10001(notesapp)
+
+$ docker compose exec web ls -l /app/config.env /app/backups /var/run/docker.sock /host
+ls: cannot access '/app/config.env': No such file or directory
+ls: cannot access '/app/backups': No such file or directory
+ls: cannot access '/var/run/docker.sock': No such file or directory
+ls: cannot access '/host': No such file or directory
+
+$ docker compose exec web touch /app/newfile
+touch: cannot touch '/app/newfile': Permission denied
+
+$ docker compose exec web python -c "psycopg2.connect(host=db, password=course value from Git history)"
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+  File "/usr/local/lib/python3.11/site-packages/psycopg2/__init__.py", line 122, in connect
+    conn = _connect(dsn, connection_factory=connection_factory, **kwasync)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+psycopg2.OperationalError: connection to server at "db" (172.23.0.2), port 5432 failed: FATAL:  password authentication failed for user "notesapp"
+
+$ curl -s -o /dev/null -w "%{http_code}" http://localhost:8081/healthz
+200

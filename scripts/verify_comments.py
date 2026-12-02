@@ -15,6 +15,22 @@ sys.path.insert(0, str(PROJECT_ROOT / "web"))
 from comment_crypto import CommentCipher, PREFIX
 
 
+def database_password():
+    """Use the environment, else the Git-ignored .env; never a course default."""
+    value = os.environ.get("POSTGRES_PASSWORD")
+    if value:
+        return value
+    try:
+        lines = (PROJECT_ROOT / ".env").read_text(encoding="utf-8-sig").splitlines()
+    except OSError:
+        lines = []
+    for line in lines:
+        name, separator, candidate = line.partition("=")
+        if separator and name == "POSTGRES_PASSWORD" and candidate.strip():
+            return candidate.strip()
+    raise SystemExit("Set POSTGRES_PASSWORD or create .env with scripts/provision_env.py.")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Verify NotesApp comment storage")
     mode = parser.add_mutually_exclusive_group()
@@ -28,7 +44,7 @@ def main():
         host=os.environ.get("DB_HOST", "localhost"),
         dbname=os.environ.get("DB_NAME", "notesapp"),
         user=os.environ.get("DB_USER", "notesapp"),
-        password=os.environ.get("POSTGRES_PASSWORD", "notesapp_pg_pw_2024"),
+        password=database_password(),
         cursor_factory=psycopg2.extras.RealDictCursor,
     )
     try:

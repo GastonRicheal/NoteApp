@@ -1,0 +1,25 @@
+[id]
+uid=0(root) gid=0(root) groups=0(root)
+[files]
+-rw-rw-rw- 1 root root   32 Dec  2 15:12 /app/config.env
+
+/app/backups/:
+total 4
+-rwxrwxrwx 1 root root 81 Dec  2 15:12 users_backup.sql
+[config.env]
+DB_PASSWORD=notesapp_pg_pw_2024
+[users_backup.sql]
+-- nightly dump of users table
+admin:admin123:admin
+prof.turing:teach123:teacher
+[docker.sock]
+srw-rw---- 1 root root 0 Dec  2 15:03 /var/run/docker.sock
+[/host]
+CLASS04_HMAC_EXPORT.md
+HOMEWORK_SESSION03.md
+LICENSE
+README.md
+class05
+class06
+class07
+class08

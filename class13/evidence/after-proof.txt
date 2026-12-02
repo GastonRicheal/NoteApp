@@ -1,0 +1,24 @@
+$ docker compose restart web      # the counters live in memory
+
+$ curl -s -o /dev/null -w "%{http_code}\n" -d "username=alice&password=alicepw" http://localhost:8081/login
+302
+
+$ python class13/lab/guess.py alice class13/lab/passwords.txt
+try 200  1qazxsw2        -> 429
+
+200 tries in 1.4 seconds. Answers: {200: 5, 429: 195}
+Not found.
+
+$ curl ... alice / alicepw   (right password, after the attack)
+429
+
+$ curl ... bob / bobpw       (another account)
+302
+
+$ docker compose exec web grep "login blocked" /var/log/notesapp/app.log | tail -n 3
+2026-12-02 15:25:29 login blocked username='alice'
+2026-12-02 15:25:29 login blocked username='alice'
+2026-12-02 15:25:29 login blocked username='alice'
+
+# wait one minute, then the right alice password again
+302

@@ -4,10 +4,14 @@ services:
     environment:
       POSTGRES_DB: notesapp
       POSTGRES_USER: notesapp
-      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+      # Class 12: the real value lives in the Git-ignored .env file.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Run python scripts/provision_env.py first}"
     volumes:
       - pgdata:/var/lib/postgresql/data
       - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    # Optional Class 12 hardening (close this door too) is not applied: a local
+    # Session 3 verification helper connects from the host. See
+    # class12/SECRETS_LEAST_PRIVILEGE.md.
     ports:
       - "5432:5432"
     healthcheck:
@@ -17,29 +21,33 @@ services:
       retries: 20
 
   web:
-    build: ./web
+    build:
+      context: ./web
+      args:
+        # Match the owner of the mounted .secrets/ files on Linux. On Windows
+        # the Docker Desktop bind mounts ignore these ownership numbers.
+        NOTESAPP_UID: ${NOTESAPP_UID:-10001}
+        NOTESAPP_GID: ${NOTESAPP_GID:-10001}
     environment:
       DB_HOST: db
       DB_NAME: notesapp
       DB_USER: notesapp
-      POSTGRES_PASSWORD: notesapp_pg_pw_2024
-      JWT_SECRET_FILE: /run/secrets/jwt_signing_key
+      # Class 12: no secret value and no fallback in the compose file.
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD:?Run python scripts/provision_env.py first}"
+      JWT_SECRET: "${JWT_SECRET:?Run python scripts/provision_env.py first}"
+      SECRET_KEY: "${SECRET_KEY:?Run python scripts/provision_env.py first}"
       COMMENT_ENCRYPTION_KEY_FILE: /run/secrets/comment_encryption_key
       EXPORT_HMAC_KEY_FILE: /run/secrets/export_hmac_key
     secrets:
       - comment_encryption_key
       - export_hmac_key
-      - jwt_signing_key
     ports:
       - "8080:5000"
     depends_on:
       db:
         condition: service_healthy
-    # Flaw #13: the container runs as root (see Dockerfile) and mounts more than it
-    # needs - the host Docker socket and the whole project tree are exposed to it.
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock
-      - .:/host
+    # Class 12 least privilege (flaw #13): no Docker socket and no project tree.
+    # The container used to mount /var/run/docker.sock and .:/host.
 
 volumes:
   pgdata:
@@ -49,5 +57,3 @@ secrets:
     file: ./.secrets/comment_key.b64
   export_hmac_key:
     file: ./.secrets/export_hmac_key.b64
-  jwt_signing_key:
-    file: ./.secrets/jwt_key.b64

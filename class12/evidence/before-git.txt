@@ -1,0 +1,47 @@
+$ git log --oneline -- web/config.py
+aac1eb6 Move config to environment variables
+9f1e9fe Add hard-coded config for database and JWT
+
+$ git show 9f1e9fe:web/config.py
+# Central configuration for NotesApp.
+# TODO: these values are fine for local dev; wire them to env vars before any real deploy.
+
+# PostgreSQL connection
+DB_HOST = "db"
+DB_NAME = "notesapp"
+DB_USER = "notesapp"
+POSTGRES_PASSWORD = "notesapp_pg_pw_2024"
+
+# Secret used to sign API tokens (JWT). Keep this short so it is easy to type in tests.
+JWT_SECRET = "s3cr3t"
+
+# Flask session secret
+SECRET_KEY = "dev-session-key"
+
+$ git grep -n notesapp_pg_pw_2024
+class06/replay/docker-compose.prefix.yml:18:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+class06/replay/docker-compose.prefix.yml:34:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+docker-compose.yml:7:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+docker-compose.yml:25:      POSTGRES_PASSWORD: notesapp_pg_pw_2024
+scripts/verify_comments.py:31:        password=os.environ.get("POSTGRES_PASSWORD", "notesapp_pg_pw_2024"),
+web/Dockerfile:17:    && printf 'DB_PASSWORD=notesapp_pg_pw_2024\n' > /app/config.env \
+web/app.py:36:DB_PASSWORD = os.environ.get("POSTGRES_PASSWORD", "notesapp_pg_pw_2024")
+
+$ git grep -n -e s3cr3t -e dev-session-key
+class06/ATTACK.md:14:| Vulnerable revision | [`6d1bf81`](https://github.com/GastonRicheal/NoteApp/blob/6d1bf8159740c246bd1dbbce2f631f356ad07778/web/app.py#L102-L128) — `verify_jwt` with the `none` branch, `JWT_SECRET=s3cr3t` |
+class06/ATTACK.md:31:| 5 | signing key recovered offline from alice's token | **`s3cr3t`** | not recovered |
+class06/ATTACK.md:66:result   : CRACKED -- 's3cr3t' at candidate #23, 0.18 ms
+class06/FINDING.md:11:  Break 2:       cracked the HS256 secret (s3cr3t) from a wordlist; signed a real teacher token
+class06/evidence/attack-after-fix.txt:39:    token  : signed with the old course key 's3cr3t' (key not recovered here)
+class06/evidence/attack-baseline.txt:2:Git revision : 6d1bf81 (web/app.py; JWT_SECRET=s3cr3t, SECRET_KEY=dev-session-key)
+class06/evidence/attack-baseline.txt:36:    result   : CRACKED -- key is 's3cr3t' (candidate #23, 0.30 ms)
+class06/evidence/ci-prefix-replay.txt:39:    result   : CRACKED -- key is 's3cr3t' (candidate #23, 0.51 ms)
+class06/evidence/ci-replay.txt:41:    token  : signed with the old course key 's3cr3t' (key not recovered here)
+class06/replay/attack.py:200:        forged_signed += "." + sign("s3cr3t", forged_signed)
+class06/replay/attack.py:201:        note = "    token  : signed with the old course key 's3cr3t' (key not recovered here)"
+class06/replay/docker-compose.prefix.yml:36:      JWT_SECRET: s3cr3t
+class06/replay/docker-compose.prefix.yml:37:      SECRET_KEY: dev-session-key
+class06/replay/wordlist.txt:23:s3cr3t
+class06/replay/wordlist.txt:46:s3cr3t123
+class07/LOGIN_FIX.md:14:  Fix 2:  JWT_SECRET is long + random, read from the environment (no s3cr3t, no default)
+class07/LOGIN_FIX.md:16:          s3cr3t-signed token   -> 401 unauthorized

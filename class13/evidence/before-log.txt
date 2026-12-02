@@ -1,0 +1,7 @@
+$ docker compose exec web tail -n 3 /var/log/notesapp/app.log
+2026-12-02 15:20:14 login failure username='admin'
+2026-12-02 15:20:14 login failure username='admin'
+2026-12-02 15:20:14 login success user=admin role=admin
+
+$ docker compose exec web grep -c "login failure" /var/log/notesapp/app.log
+146

@@ -1,0 +1,146 @@
+$ python class06/replay/attack.py --base http://localhost:8081 --expect fixed
+====================================================================
+NotesApp login attack replay -- Class 6 (flaw #4), Class 8 (flaw #7)
+target : http://localhost:8081
+expect : fixed build
+run at : 2026-12-02 16:27:09
+====================================================================
+
+[1] login: alice / alicepw
+    HTTP 200 -- session established, bearer token issued
+    header : {"alg": "HS256", "typ": "JWT"}
+    claims : {"user_id": 6, "username": "alice", "role": "student"}
+    token  : eyJhbGciOiAiSFMyNTYiLCAidHlwIjogIkpXVCJ9.eyJ1c2VyX2lkIjogN...
+
+[2] control: alice reads her own note (id 1)
+    HTTP 200
+    {"id": 1, "student": "alice", "grade": 16.2, "comment": "Class 12 verification save"}
+
+[3] Class 8: alice reads bob's note (id 3) with her own legitimate token
+    HTTP 404
+    {"error": "not found"}
+
+[4] Class 6 part 1: forge an unsigned token, claims role=teacher
+    token  : eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJ1c2VyX2lkIjo2LCJyb2xlIjoidGVhY2hlciJ9.
+    HTTP 401
+    {"error": "unauthorized"}
+
+[5] Class 6 part 2: recover the HS256 signing key offline
+    target   : the token above (157 chars)
+    wordlist : 46 candidate keys
+    work     : HMAC-SHA256 per candidate, 113 bytes of input
+    result   : NOT CRACKED after 46 candidates (0.29 ms)
+
+[6] Class 6 part 2: sign a teacher token and read bob's note
+    token  : signed with the old course key 's3cr3t' (key not recovered here)
+    HTTP 401
+    {"error": "unauthorized"}
+
+[7] anonymous request for note 3
+    HTTP 401
+    {"error": "unauthorized"}
+
+--------------------------------------------------------------------
+expected for a FIXED build:
+  MATCH  alice reads her own note         observed 200   expected 200
+  MATCH  alice reads bob's note (IDOR)    observed 404   expected 404
+  MATCH  unsigned forgeable token         observed 401   expected 401
+  MATCH  signing key recovered            observed no    expected False
+  MATCH  teacher token signed with it     observed 401   expected 401
+  MATCH  anonymous request                observed 401   expected 401
+--------------------------------------------------------------------
+VERDICT: matches the expected behaviour for this build
+[exit 0]
+
+$ python class08/replay/permissions.py --base http://localhost:8081 --expect fixed
+====================================================================
+NotesApp permission matrix -- GET /api/notes/<id>  (Class 8)
+target : http://localhost:8081
+expect : fixed build
+run at : 2026-12-02 16:27:10
+====================================================================
+
+  actor         role        note 1 (alice)   note 3 (bob)   note 999
+  alice         student                200            404            404
+  prof.turing   teacher                200            200            404
+  admin         admin                  200            200            404
+  (no login)    anonymous                -            401          -
+
+  check                               observed  expected
+  ----------------------------------------------------
+  student: own                             200       200   MATCH
+  student: foreign                         404       404   MATCH
+  student: missing                         404       404   MATCH
+  teacher: own                             200       200   MATCH
+  teacher: foreign                         200       200   MATCH
+  teacher: missing                         404       404   MATCH
+  admin: own                               200       200   MATCH
+  admin: foreign                           200       200   MATCH
+  admin: missing                           404       404   MATCH
+  anonymous: foreign                       401       401   MATCH
+  ----------------------------------------------------
+VERDICT: matches the policy of this build
+
+Reading: a student's foreign read is 404, the same answer as a
+missing row, so the response does not reveal whether the row exists.
+[exit 0]
+
+$ python class09/replay/injection.py --base http://localhost:8081 --expect fixed
+====================================================================
+NotesApp Class 9 injection replay (flaws #8 and #9)
+target : http://localhost:8081
+expect : fixed build
+====================================================================
+
+  MATCH  lab payload admin' -- returns a session      observed False expected False
+  MATCH  real admin login (admin/admin123)            observed True  expected True
+  MATCH  admin page opens for that session            observed True  expected True
+  MATCH  plain 127.0.0.1 ping works                   observed True  expected True
+  MATCH  command injection prints uid=0(...)          observed False expected False
+  info   command injection text kept: Invalid host: use only letters, digits, dots and hyphens.
+  MATCH  real student login (alice/alicepw)           observed True  expected True
+  MATCH  UNION login returns a session                observed False expected False
+  MATCH  UNION login opens the admin page             observed False expected False
+
+  admin ping reply on the injection payload: 'Invalid host: use only letters, digits, dots and hyphens.'
+
+VERDICT: matches the expected behaviour for the fixed build
+[exit 0]
+
+$ python class10/replay/xss.py --base http://localhost:8081 --expect fixed
+====================================================================
+NotesApp Class 10 stored XSS replay (flaw #10)
+target : http://localhost:8081
+expect : fixed build
+====================================================================
+
+  MATCH  teacher login (prof.turing)                  observed True  expected True
+  MATCH  teacher page prints a CSRF token             observed True  expected True
+  MATCH  teacher stores the script comment            observed True  expected True
+  MATCH  alice login                                  observed True  expected True
+  MATCH  alice page carries live <script>             observed False expected False
+  MATCH  alice page shows the escaped script          observed True  expected True
+  MATCH  teacher stores normal text with < and &      observed True  expected True
+  MATCH  normal text is escaped, not markup           observed True  expected True
+
+VERDICT: matches the expected behaviour for the fixed build
+[exit 0]
+
+$ python class11/replay/csrf.py --base http://localhost:8081 --expect fixed
+====================================================================
+NotesApp Class 11 CSRF replay (flaw #11)
+target : http://localhost:8081
+expect : fixed build
+====================================================================
+
+  MATCH  teacher login (prof.turing)                          observed True  expected True
+  MATCH  forged POST (cookie only) is accepted                observed False expected False
+  MATCH  teacher page prints a CSRF token                     observed True  expected True
+  MATCH  real form POST with token is saved                   observed True  expected True
+  MATCH  admin login (admin)                                  observed True  expected True
+  MATCH  admin page stamps every POST form                    observed True  expected True
+  MATCH  admin ping without token is refused                  observed True  expected True
+
+VERDICT: matches the expected behaviour for the fixed build
+[exit 0]
+

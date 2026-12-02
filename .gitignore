@@ -23,6 +23,8 @@ htmlcov/
 *.pcap
 *.pcapng
 crack/leaked_users.txt
+# Class 13 lab scripts and generated account list (course files, not the submission)
+class13/lab/
 
 # Local editor, study and authoring material
 .vscode/
